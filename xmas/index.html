@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAESIN Christmas 2026 · Lobby</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;cursor:none}
+  video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;opacity:0;
+        -webkit-transition:opacity 1s linear;transition:opacity 1s linear}
+  video.on{opacity:1}
+  #hint{position:absolute;right:2.2%;bottom:3%;padding:.7vw 1.2vw;border-radius:.6vw;background:rgba(0,0,0,.55);
+        color:#f3e6c8;font:1.05vw/1.4 "Noto Sans KR","Malgun Gothic",sans-serif;display:none;z-index:5}
+</style>
+</head>
+<body>
+<video id="v0" muted playsinline preload="auto"></video>
+<video id="v1" muted playsinline preload="auto"></video>
+<audio id="bgm" preload="auto"></audio>
+<div id="hint">리모컨 확인 버튼을 누르면 음악이 나옵니다</div>
+<script>
+/*
+  로비 크리스마스·새해 화면
+  - 장면 영상을 차례로 재생하고, 바뀔 때 1초 동안 겹쳐서 넘어갑니다.
+  - 12월 26일부터는 새해 장면 위주로 자동 전환합니다.
+  - 배경음악 10곡을 끝없이 이어서 재생합니다.
+  시험용 주소: index.html?mode=ny (새해 장면) / index.html?mode=xmas (크리스마스 장면)
+*/
+(function(){
+  var XMAS = ['o_santa','n_globe','o_milan','n_market','o_moon','o_baby','n_hny','n_wreath','o_2027','o_finale'];
+  var NY   = ['n_hny','n_globe_ny','o_moon','n_market','o_2027','n_wreath_ny'];
+  var SONGS = ['01','02','03','04','05','06','07','08','09','10'];
+  var FADE = 1.0;
+
+  function param(k){var m=new RegExp('[?&]'+k+'=([^&]*)').exec(location.search);return m?decodeURIComponent(m[1]):null}
+  function isNewYear(){
+    var p=param('mode'); if(p==='ny')return true; if(p==='xmas')return false;
+    var d=new Date(), m=d.getMonth()+1, day=d.getDate();
+    return (m===12&&day>=26) || m<=2;
+  }
+
+  // ---------- 장면 재생 ----------
+  var vids=[document.getElementById('v0'),document.getElementById('v1')];
+  var cur=0, list=isNewYear()?NY:XMAS, idx=0, switching=false;
+  function src(name){return 'v/'+name+'.mp4'}
+  function load(v,name){v.src=src(name);v.load()}
+  function nextIndex(){
+    idx++;
+    if(idx>=list.length){idx=0;list=isNewYear()?NY:XMAS}   // 한 바퀴 돌 때마다 날짜 확인
+    return idx;
+  }
+  function start(v){
+    try{v.currentTime=0}catch(e){}
+    var p=v.play(); if(p&&p.catch)p.catch(function(){});
+  }
+  function advance(){
+    if(switching)return; switching=true;
+    var a=vids[cur], b=vids[1-cur];
+    nextIndex();
+    if(b.getAttribute('data-name')!==list[idx]){load(b,list[idx]);b.setAttribute('data-name',list[idx])}
+    start(b); b.className='on'; a.className='';
+    setTimeout(function(){
+      a.pause(); cur=1-cur; switching=false;
+      // 다음 장면 미리 불러오기
+      var n=(idx+1<list.length)?list[idx+1]:(isNewYear()?NY:XMAS)[0];
+      load(a,n); a.setAttribute('data-name',n);
+    },FADE*1000+150);
+  }
+  vids.forEach(function(v){
+    v.addEventListener('timeupdate',function(){
+      if(v!==vids[cur]||switching||!v.duration)return;
+      if(v.duration-v.currentTime<=FADE)advance();
+    });
+    v.addEventListener('ended',function(){if(v===vids[cur])advance()});
+    v.addEventListener('error',function(){if(v===vids[cur])setTimeout(advance,500)});   // 파일 문제 시 다음 장면으로
+  });
+  load(vids[0],list[0]); vids[0].setAttribute('data-name',list[0]);
+  load(vids[1],list[1]); vids[1].setAttribute('data-name',list[1]);
+  vids[0].className='on'; start(vids[0]);
+  // 장면이 멈춰 있으면 다시 재생 (TV 브라우저 대비)
+  setInterval(function(){var v=vids[cur];if(v.paused&&!switching){start(v)}},3000);
+
+  // ---------- 배경음악 ----------
+  var bgm=document.getElementById('bgm'), hint=document.getElementById('hint'), song=0, needTap=false;
+  function playSong(){bgm.src='bgm/'+SONGS[song]+'.mp3';bgm.volume=1;var p=bgm.play();if(p&&p.catch)p.catch(function(){needTap=true;hint.style.display='block'})}
+  bgm.addEventListener('ended',function(){song=(song+1)%SONGS.length;playSong()});
+  bgm.addEventListener('error',function(){song=(song+1)%SONGS.length;setTimeout(playSong,800)});
+  bgm.addEventListener('playing',function(){needTap=false;hint.style.display='none'});
+  function unlock(){if(needTap||bgm.paused){var p=bgm.play();if(p&&p.catch)p.catch(function(){})}}
+  ['keydown','click','touchstart','mousedown'].forEach(function(ev){document.addEventListener(ev,unlock)});
+  playSong();
+
+  // ---------- 화면 꺼짐 방지 + 매일 새벽 4시 새로고침 ----------
+  if(navigator.wakeLock){var req=function(){navigator.wakeLock.request('screen').catch(function(){})};req();document.addEventListener('visibilitychange',function(){if(!document.hidden)req()})}
+  var bootAt=Date.now();
+  setInterval(function(){var d=new Date();if(d.getHours()===4&&d.getMinutes()<5&&Date.now()-bootAt>10*60000)location.reload()},60000);
+})();
+</script>
+</body>
+</html>
